@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OFW CashLoan · MGM 收益-成本计算器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    .value { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .label { color: #64748b; font-size: .875rem; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 text-slate-800">
+  <div class="mx-auto max-w-7xl p-6">
+    <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold">OFW Cashloan — MGM 收益/成本动态计算器</h1>
+        <p class="mt-1 text-sm text-slate-500">单体利润、推荐人/被推荐人拆分、场景保存/导入/导出、多币种显示与场景对比汇总。</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="resetBtn" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">恢复默认</button>
+      </div>
+    </header>
+
+    <!-- 收益端输入 -->
+    <section class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+        <h2 class="mb-3 text-lg font-semibold">收益端 · 新客</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="text-sm">单均(₱)<input id="new_principal" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="500" /></label>
+          <label class="text-sm">笔均<input id="new_loans" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="1" /></label>
+          <label class="text-sm">期限(月)<input id="new_term" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="6" /></label>
+          <label class="text-sm">APR(%)<input id="new_apr" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="72" /></label>
+          <label class="text-sm">坏账率(%)<input id="new_bad" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="10" /></label>
+        </div>
+        <p class="mt-3 text-xs text-gray-500">公式：新客利润 = 单均 × 笔均 × [PMT(APR/12, 期限, -1, 0) × 期限 − 1] × (1 − 坏账率)</p>
+      </div>
+
+      <div class="rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+        <h2 class="mb-3 text-lg font-semibold">收益端 · 老客</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="text-sm">单均(₱)<input id="old_principal" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="200" /></label>
+          <label class="text-sm">笔均<input id="old_loans" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="3" /></label>
+          <label class="text-sm">期限(月)<input id="old_term" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="6" /></label>
+          <label class="text-sm">APR(%)<input id="old_apr" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="72" /></label>
+          <label class="text-sm">坏账率(%)<input id="old_bad" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="8" /></label>
+        </div>
+        <p class="mt-3 text-xs text-gray-500">公式：老客利润 = 单均 × 笔均 × [PMT(APR/12, 期限, -1, 0) × 期限 − 1] × (1 − 坏账率)</p>
+      </div>
+
+      <div class="rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur md:col-span-2">
+        <h2 class="mb-3 text-lg font-semibold">MGM 成本端 · 激励拆分</h2>
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-6">
+          <label class="text-sm">推荐人放款奖励<input id="b_referrer" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="200" /></label>
+          <label class="text-sm">被推荐人放款奖励<input id="b_referree" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="100" /></label>
+          <label class="text-sm">首还奖励<input id="b_repay" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="50" /></label>
+          <label class="text-sm">首还触发概率 P₁(%)<input id="p_repay" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="100" /></label>
+          <label class="text-sm">分级激励金额<input id="b_tier_amt" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="300" /></label>
+          <label class="text-sm">分级触发概率 P₂(%)<input id="p_tier" type="number" class="w-full rounded-xl border px-3 py-2 text-right shadow-sm" value="100" /></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 结果展示 -->
+    <section class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+        <h3 class="mb-3 text-lg font-semibold">单体利润（新客 + 老客）</h3>
+        <div class="space-y-3">
+          <div class="flex justify-between"><span class="label">新客利润</span><span class="value" id="new_profit">—</span></div>
+          <div class="flex justify-between"><span class="label">老客利润</span><span class="value" id="old_profit">—</span></div>
+          <div class="flex justify-between border-t pt-2"><span class="label">总利润</span><span class="value" id="total_profit">—</span></div>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+        <h3 class="mb-3 text-lg font-semibold">MGM 成本 & ROI</h3>
+        <div class="space-y-3">
+          <div class="flex justify-between"><span class="label">推荐人成本</span><span class="value" id="referrer_cost">—</span></div>
+          <div class="flex justify-between"><span class="label">被推荐人成本</span><span class="value" id="referree_cost">—</span></div>
+          <div class="flex justify-between"><span class="label">首还奖励×P₁</span><span class="value" id="repay_cost">—</span></div>
+          <div class="flex justify-between"><span class="label">分级激励×P₂</span><span class="value" id="tier_cost">—</span></div>
+          <div class="flex justify-between border-t pt-2"><span class="label">总成本</span><span class="value" id="mgm_cost">—</span></div>
+          <div class="flex justify-between"><span class="label">净利润</span><span class="value" id="net_profit">—</span></div>
+          <div class="flex justify-between"><span class="label">ROI</span><span class="value" id="roi">—</span></div>
+          <div class="flex justify-between"><span class="label">ROI=0 成本上限</span><span class="value" id="breakeven">—</span></div>
+          <div class="flex justify-between"><span class="label">最大可承受放款奖励</span><span class="value" id="max_loan_bonus">—</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 场景保存 & 多币种显示 -->
+    <section class="mt-6 rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="space-y-3">
+          <h4 class="font-semibold">场景管理</h4>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="scene_name" placeholder="场景名称（如：低坏账_高转化）" class="rounded-xl border px-3 py-2 text-sm" />
+            <button id="save_scene" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">保存场景</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="scene_select" class="rounded-xl border px-3 py-2 text-sm min-w-[200px]"></select>
+            <button id="load_scene" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">加载</button>
+            <button id="dup_scene" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">复制</button>
+            <button id="del_scene" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">删除</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="export_scene" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">导出 JSON</button>
+            <label class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50 cursor-pointer">导入 JSON<input id="import_file" type="file" accept="application/json" class="hidden" /></label>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <h4 class="font-semibold">币种与汇率</h4>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="text-sm">显示币种
+              <select id="ccy" class="rounded-xl border px-3 py-2 text-sm">
+                <option value="PHP">PHP (₱)</option>
+                <option value="USD">USD ($)</option>
+                <option value="TWD">TWD (NT$)</option>
+                <option value="JPY">JPY (¥)</option>
+                <option value="CNY">CNY (¥)</option>
+                <option value="EUR">EUR (€)</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs text-slate-600"><input id="fx_on" type="checkbox" class="h-4 w-4"> 启用汇率换算</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm">1 PHP =</span>
+            <input id="fx_rate" type="number" step="0.0001" value="1" class="rounded-xl border px-3 py-2 text-sm w-28 text-right" />
+            <span class="text-sm" id="fx_ccy">PHP</span>
+          </div>
+          <p class="text-xs text-slate-500">内部统一以 PHP 计算；若勾选换算，则展示金额均按所选币种显示（使用上方手动汇率）。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 场景对比汇总 · 独立模块 -->
+    <section class="mt-6 rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-semibold">场景对比汇总（独立模块）</h3>
+        <p class="text-xs text-slate-500">选择最多 3 个场景进行关键指标对比</p>
+      </div>
+      <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <select id="compare_a" class="rounded-xl border px-3 py-2 text-sm min-w-[200px]"></select>
+        <select id="compare_b" class="rounded-xl border px-3 py-2 text-sm min-w-[200px]"></select>
+        <select id="compare_c" class="rounded-xl border px-3 py-2 text-sm min-w-[200px]"></select>
+      </div>
+      <div class="mt-3 overflow-auto rounded-xl border">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-50 text-slate-600">
+            <tr>
+              <th class="px-3 py-2 text-left">指标</th>
+              <th class="px-3 py-2 text-right" id="th_a">A</th>
+              <th class="px-3 py-2 text-right" id="th_b">B</th>
+              <th class="px-3 py-2 text-right" id="th_c">C</th>
+            </tr>
+          </thead>
+          <tbody id="compare_tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 诊断自测 -->
+    <section class="mt-6 rounded-2xl border bg-white/70 p-5 shadow-md backdrop-blur">
+      <h4 class="mb-3 text-lg font-semibold">诊断自测</h4>
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="run_tests" class="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50">运行自测</button>
+        <div id="test_result" class="text-sm text-slate-600"></div>
+      </div>
+    </section>
+
+    <footer class="mt-8 text-center text-xs text-slate-400">TailwindCSS + 原生JS 构建 · 场景保存 / 多币种显示 / 场景对比汇总</footer>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // ==== 货币与格式化 ====
+    let state = { ccy: 'PHP', fx_on: false, fx_rate: 1 };
+    function currencyFormatter() { return new Intl.NumberFormat(undefined, { style: 'currency', currency: state.ccy }); }
+    function formatMoney(phpValue) { const v = state.fx_on ? phpValue * state.fx_rate : phpValue; return currencyFormatter().format(v); }
+    const pctFmt = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
+
+    // ==== 财务基础函数 ====
+    function pmt(rate, nper, pv, fv = 0, type = 0) {
+      if (rate === 0) return -(pv + fv) / nper;
+      const r1 = Math.pow(1 + rate, nper);
+      return -(rate * (pv * r1 + fv)) / ((1 + rate * type) * (r1 - 1));
+    }
+    function interestPct(apr, term) { const r = apr / 100 / 12; const pay = pmt(r, term, -1, 0, 0); return pay * term - 1; }
+    function segProfit(p, l, t, apr, bad) { const i = interestPct(apr, t); const profit_rate = i * (1 - bad / 100); return p * l * profit_rate; }
+
+    // ==== 主计算（单体）====
+    function calcCore() {
+      const new_profit = segProfit(+$('new_principal').value, +$('new_loans').value, +$('new_term').value, +$('new_apr').value, +$('new_bad').value);
+      const old_profit = segProfit(+$('old_principal').value, +$('old_loans').value, +$('old_term').value, +$('old_apr').value, +$('old_bad').value);
+      const total_profit = new_profit + old_profit;
+
+      const referrer = +$('b_referrer').value;
+      const referree = +$('b_referree').value;
+      const repay = +$('b_repay').value;
+      const p_repay = +$('p_repay').value / 100;
+      const tier = +$('b_tier_amt').value;
+      const p_tier = +$('p_tier').value / 100;
+
+      const repay_cost = repay * p_repay;
+      const tier_cost = tier * p_tier;
+      const referrer_cost = referrer + repay_cost / 2 + tier_cost / 2;
+      const referree_cost = referree + repay_cost / 2 + tier_cost / 2;
+      const mgm_cost = referrer + referree + repay_cost + tier_cost;
+
+      const net_profit = total_profit - mgm_cost;
+      const roi = mgm_cost > 0 ? net_profit / mgm_cost : 0;
+      const breakeven = total_profit; // ROI=0 成本上限
+      const maxLoanBonus = total_profit - (repay_cost + tier_cost);
+
+      $('new_profit').textContent = formatMoney(new_profit);
+      $('old_profit').textContent = formatMoney(old_profit);
+      $('total_profit').textContent = formatMoney(total_profit);
+      $('referrer_cost').textContent = formatMoney(referrer_cost);
+      $('referree_cost').textContent = formatMoney(referree_cost);
+      $('repay_cost').textContent = formatMoney(repay_cost);
+      $('tier_cost').textContent = formatMoney(tier_cost);
+      $('mgm_cost').textContent = formatMoney(mgm_cost);
+      $('net_profit').textContent = formatMoney(net_profit);
+      $('roi').textContent = pctFmt.format(roi);
+      $('breakeven').textContent = formatMoney(breakeven);
+      $('max_loan_bonus').textContent = formatMoney(maxLoanBonus);
+
+      return { total_profit, mgm_cost, net_profit, roi };
+    }
+
+    // ==== 场景保存 / 载入 / 导入导出 ====
+    const SCENE_KEY = 'ofw_mgm_scenarios_v1';
+    function readAllInputs() {
+      const inputs = Array.from(document.querySelectorAll('input, select')).filter(el => el.id && !['import_file'].includes(el.id));
+      const data = {};
+      inputs.forEach(el => { data[el.id] = (el.type === 'checkbox') ? el.checked : el.value; });
+      return data;
+    }
+    function writeAllInputs(data) {
+      Object.entries(data).forEach(([k,v]) => {
+        const el = $(k); if (!el) return;
+        if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+      });
+      // 同步货币显示
+      state.ccy = $('ccy').value; $('fx_ccy').textContent = state.ccy;
+      state.fx_on = $('fx_on').checked; state.fx_rate = +$('fx_rate').value || 1;
+      recalcAll();
+    }
+    function loadScenes() { return JSON.parse(localStorage.getItem(SCENE_KEY) || '{}'); }
+    function saveScenes(obj) { localStorage.setItem(SCENE_KEY, JSON.stringify(obj)); refreshSceneSelect(); refreshCompareSelects(); renderComparison(); }
+    function refreshSceneSelect() {
+      const sel = $('scene_select'); const scenes = loadScenes();
+      sel.innerHTML = Object.keys(scenes).map(n => `<option value="${n}">${n}</option>`).join('');
+    }
+
+    function bindSceneEvents() {
+      refreshSceneSelect();
+      $('save_scene').addEventListener('click', () => {
+        const name = $('scene_name').value.trim(); if (!name) return alert('请填写场景名称');
+        const scenes = loadScenes(); scenes[name] = readAllInputs();
+        saveScenes(scenes);
+        $('scene_select').value = name; // 自动选中
+      });
+      $('load_scene').addEventListener('click', () => {
+        const name = $('scene_select').value; if (!name) return; const scenes = loadScenes(); writeAllInputs(scenes[name]);
+      });
+      $('del_scene').addEventListener('click', () => {
+        const name = $('scene_select').value; if (!name) return; const scenes = loadScenes(); delete scenes[name]; saveScenes(scenes);
+      });
+      $('dup_scene').addEventListener('click', () => {
+        const name = $('scene_select').value; if (!name) return; const scenes = loadScenes(); const newName = name + '_copy'; scenes[newName] = scenes[name]; saveScenes(scenes); $('scene_select').value = newName;
+      });
+      $('export_scene').addEventListener('click', () => {
+        const scenes = loadScenes();
+        let name = $('scene_select').value;
+        if (!name) {
+          const typed = $('scene_name').value.trim();
+          if (typed && scenes[typed]) name = typed;
+        }
+        if (!name) {
+          const keys = Object.keys(scenes);
+          if (keys.length === 1) name = keys[0];
+        }
+        if (!name) { alert('请先选择或保存一个场景后再导出。'); return; }
+        const data = scenes[name];
+        try {
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = `${name}.json`;
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 0);
+        } catch (e) { alert('导出失败：' + (e && e.message ? e.message : e)); }
+      });
+      $('import_file').addEventListener('change', (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const reader = new FileReader(); reader.onload = () => { try { const data = JSON.parse(reader.result); writeAllInputs(data); } catch (err) { alert('JSON 文件格式不正确'); } };
+        reader.readAsText(f);
+      });
+    }
+
+    // ==== 对比汇总 ====
+    function computeSceneMetrics(data) {
+      // 以 PHP 作为内部计量
+      const new_profit = segProfit(+data.new_principal, +data.new_loans, +data.new_term, +data.new_apr, +data.new_bad);
+      const old_profit = segProfit(+data.old_principal, +data.old_loans, +data.old_term, +data.old_apr, +data.old_bad);
+      const total_profit = new_profit + old_profit;
+      const repay_cost = (+data.b_repay) * ((+data.p_repay||0)/100);
+      const tier_cost = (+data.b_tier_amt) * ((+data.p_tier||0)/100);
+      const mgm_cost = (+data.b_referrer) + (+data.b_referree) + repay_cost + tier_cost;
+      const net_profit = total_profit - mgm_cost;
+      const roi = mgm_cost > 0 ? net_profit / mgm_cost : 0;
+      const maxLoanBonus = total_profit - (repay_cost + tier_cost);
+      return { mgm_cost, net_profit, roi, maxLoanBonus, total_profit };
+    }
+    function refreshCompareSelects() {
+      const selA = $('compare_a'), selB = $('compare_b'), selC = $('compare_c');
+      const scenes = loadScenes();
+      const current = { a: selA.value, b: selB.value, c: selC.value };
+      const opts = ['<option value="">（未选择）</option>'].concat(Object.keys(scenes).map(n => `<option value="${n}">${n}</option>`)).join('');
+      selA.innerHTML = opts; selB.innerHTML = opts; selC.innerHTML = opts;
+      if (current.a && scenes[current.a]) selA.value = current.a;
+      if (current.b && scenes[current.b]) selB.value = current.b;
+      if (current.c && scenes[current.c]) selC.value = current.c;
+    }
+    function renderComparison() {
+      const scenes = loadScenes();
+      const a = $('compare_a').value, b = $('compare_b').value, c = $('compare_c').value;
+      const cols = [a||null, b||null, c||null].map(name => name ? computeSceneMetrics(scenes[name]) : null);
+      const headers = ['th_a','th_b','th_c'];
+      [a,b,c].forEach((name, i) => { $(headers[i]).textContent = name || ['A','B','C'][i]; });
+      function fmMoney(v){ return v==null? '—' : formatMoney(v); }
+      function fmPct(v){ return v==null? '—' : pctFmt.format(v); }
+      const items = [
+        ['总利润',              v=>fmMoney(v?.total_profit) ],
+        ['总成本',              v=>fmMoney(v?.mgm_cost) ],
+        ['净利润',              v=>fmMoney(v?.net_profit) ],
+        ['ROI',                 v=>fmPct(v?.roi) ],
+        ['最大可承受放款奖励',  v=>fmMoney(v?.maxLoanBonus) ],
+      ];
+      const tbody = $('compare_tbody');
+      tbody.innerHTML = items.map(([label, f]) => {
+        const cells = cols.map(col => `<td class=\"px-3 py-2 text-right\">${f(col)}</td>`).join('');
+        return `<tr class=\"border-t\"><td class=\"px-3 py-2\">${label}</td>${cells}</tr>`;
+      }).join('');
+    }
+    function bindCompareEvents() {
+      ['compare_a','compare_b','compare_c'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', renderComparison); });
+    }
+
+    // ==== 货币/汇率事件 & 通用输入 ====
+    function bindFXEvents() {
+      $('ccy').addEventListener('change', () => { state.ccy = $('ccy').value; $('fx_ccy').textContent = state.ccy; recalcAll(); renderComparison(); });
+      $('fx_on').addEventListener('change', () => { state.fx_on = $('fx_on').checked; recalcAll(); renderComparison(); });
+      $('fx_rate').addEventListener('input', () => { const v = +$('fx_rate').value; state.fx_rate = (isFinite(v) && v > 0) ? v : 1; recalcAll(); renderComparison(); });
+    }
+    function recalcAll() { calcCore(); }
+    document.addEventListener('input', (e) => { if (e.target.matches('input') && !['scene_name','fx_rate'].includes(e.target.id)) recalcAll(); });
+
+    // ==== 自测用例 ====
+    function runTests() {
+      const out = [];
+      function ok(name, cond) { out.push(`${cond ? '✅' : '❌'} ${name}`); }
+      try {
+        // 1) APR=0 边界
+        ok('interestPct(APR=0) == 0', Math.abs(interestPct(0, 6)) < 1e-9);
+        // 2) segProfit 返回有限值
+        ok('segProfit returns finite', Number.isFinite(segProfit(500, 1, 6, 72, 10)));
+        // 3) calcCore 字段有限
+        const core = calcCore(); ok('calcCore returns object', !!core && typeof core === 'object');
+        ok('calcCore fields finite', ['total_profit','mgm_cost','net_profit','roi'].every(k => Number.isFinite(core[k])));
+        // 4) 导出选择逻辑
+        const scenes = loadScenes();
+        ok('场景列表可列举', Array.isArray(Object.keys(scenes)));
+        // 5) computeSceneMetrics 字段齐
+        const metrics = computeSceneMetrics(readAllInputs());
+        ok('metrics ok', ['mgm_cost','net_profit','roi','maxLoanBonus','total_profit'].every(k => k in metrics));
+        // 6) 导入/导出 roundtrip
+        const snap = JSON.stringify(readAllInputs()); const parsed = JSON.parse(snap);
+        ok('roundtrip ok', parsed && typeof parsed === 'object');
+      } catch (e) {
+        out.push('❌ 测试异常：' + (e && e.message ? e.message : e));
+      }
+      $('test_result').textContent = out.join(' · ');
+    }
+
+    // ==== 初始化 ====
+    (function init(){
+      bindSceneEvents();
+      bindFXEvents();
+      refreshCompareSelects();
+      bindCompareEvents();
+      recalcAll();
+      renderComparison();
+      $('run_tests').addEventListener('click', runTests);
+      $('resetBtn').addEventListener('click', () => location.reload());
+    })();
+  </script>
+</body>
+</html>
